@@ -23,24 +23,24 @@ export default function ChristmasMusic() {
       });
   }, []);
 
-//   const toggleMusic = async () => {
-//     const audio = audioRef.current;
-//     if (!audio) return;
+  const toggleMusic = async () => {
+    const audio = audioRef.current;
+    if (!audio) return;
 
-//     if (isPlaying) {
-//       audio.pause();
-//       setIsPlaying(false);
-//       return;
-//     }
+    if (isPlaying) {
+      audio.pause();
+      setIsPlaying(false);
+      return;
+    }
 
-//     try {
-//       await audio.play();
-//       setIsPlaying(true);
-//       setAutoplayBlocked(false);
-//     } catch (error) {
-//       console.error("Cannot play music:", error);
-//     }
-//   };
+    try {
+      await audio.play();
+      setIsPlaying(true);
+      setAutoplayBlocked(false);
+    } catch (error) {
+      console.error("Cannot play music:", error);
+    }
+  };
 
   return (
     <>
@@ -53,7 +53,7 @@ export default function ChristmasMusic() {
         onPause={() => setIsPlaying(false)}
       />
 
-      {/* <button
+      <button
         className="music-button"
         onClick={toggleMusic}
         aria-label={isPlaying ? "Tắt nhạc" : "Bật nhạc"}
@@ -64,7 +64,7 @@ export default function ChristmasMusic() {
           : isPlaying
             ? " Đang phát"
             : " Bật nhạc"}
-      </button> */}
+      </button>
     </>
   );
 }
