@@ -46,6 +46,15 @@ const clamp = (value: number) =>
 const easeOut = (value: number) =>
   1 - Math.pow(1 - value, 3);
 
+// ------------------------------------------
+// Tree idle animation configuration
+// ------------------------------------------
+
+const TREE_SWING_SPEED = 1.5;
+const TREE_SWING_ANGLE = 0.045;
+const TREE_ZOOM_AMOUNT = 0.025;
+const TREE_FLOAT_AMOUNT = 6;
+
 export default function ChristmasTree() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -57,8 +66,16 @@ export default function ChristmasTree() {
 
     if (!canvas || !ctx) return;
 
+    // ------------------------------------------
+    // Image loading
+    // ------------------------------------------
+
     const treeImage = new Image();
+
+    // File location: public/assets/christmas-tree.png
     treeImage.src = "/assets/christmas-tree.png";
+
+    let imageReady = false;
 
     let width = 0;
     let height = 0;
@@ -67,6 +84,7 @@ export default function ChristmasTree() {
     let animationId = 0;
     let startTime = 0;
     let lastTime = 0;
+
     let treeRect: TreeRect = {
       x: 0,
       y: 0,
@@ -76,8 +94,8 @@ export default function ChristmasTree() {
 
     let starX = 0;
     let starY = 0;
+
     let burstCooldown = 0;
-    let imageReady = false;
 
     const particles: Particle[] = [];
     const snow: Snowflake[] = [];
@@ -111,7 +129,6 @@ export default function ChristmasTree() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       if (imageReady) {
-        // Keep the original image ratio.
         const aspectRatio =
           treeImage.naturalWidth / treeImage.naturalHeight;
 
@@ -143,7 +160,7 @@ export default function ChristmasTree() {
     };
 
     // ------------------------------------------
-    // Sample the actual tree image alpha pixels
+    // Sample actual tree image alpha pixels
     // ------------------------------------------
 
     const createTreeParticles = () => {
@@ -157,6 +174,7 @@ export default function ChristmasTree() {
       if (!sampleCtx) return;
 
       const sampleWidth = 150;
+
       const sampleHeight = Math.round(
         sampleWidth *
           (treeImage.naturalHeight / treeImage.naturalWidth),
@@ -182,7 +200,6 @@ export default function ChristmasTree() {
 
       const pixels = imageData.data;
 
-      // Sample visible pixels from the actual PNG silhouette.
       const candidates: Array<{ x: number; y: number }> = [];
 
       for (let y = 0; y < sampleHeight; y += 2) {
@@ -196,7 +213,8 @@ export default function ChristmasTree() {
         }
       }
 
-      // Randomly select points distributed across the image.
+      if (candidates.length === 0) return;
+
       const particleCount = Math.min(
         1000,
         Math.max(450, Math.floor((width * height) / 1000)),
@@ -205,8 +223,6 @@ export default function ChristmasTree() {
       for (let i = 0; i < particleCount; i++) {
         const target =
           candidates[Math.floor(Math.random() * candidates.length)];
-
-        if (!target) continue;
 
         const targetX =
           treeRect.x +
@@ -263,6 +279,7 @@ export default function ChristmasTree() {
         if (flake.x > width + 5) flake.x = -5;
 
         ctx.fillStyle = "rgba(230, 245, 255, 0.75)";
+
         ctx.beginPath();
         ctx.arc(
           flake.x,
@@ -328,6 +345,7 @@ export default function ChristmasTree() {
 
         const dx = x - pointer.x;
         const dy = y - pointer.y;
+
         const distance = Math.hypot(dx, dy);
 
         if (
@@ -336,6 +354,7 @@ export default function ChristmasTree() {
           distance > 0
         ) {
           const force = (1 - distance / 90) * 26;
+
           pushX = (dx / distance) * force;
           pushY = (dy / distance) * force;
         }
@@ -351,6 +370,7 @@ export default function ChristmasTree() {
         ctx.shadowBlur = 10;
 
         ctx.beginPath();
+
         ctx.arc(
           x + pushX,
           y + pushY,
@@ -358,43 +378,90 @@ export default function ChristmasTree() {
           0,
           Math.PI * 2,
         );
-        ctx.fill();
 
+        ctx.fill();
         ctx.restore();
       }
     };
 
     // ------------------------------------------
-    // Reveal image from bottom to top
+    // Tree reveal + bell-like idle animation
     // ------------------------------------------
 
-    const drawTreeReveal = (progress: number) => {
+    const drawTreeReveal = (
+      progress: number,
+      time: number,
+    ) => {
       if (!imageReady || progress <= 0) return;
 
+      const centerX = treeRect.x + treeRect.width / 2;
+      const bottomY = treeRect.y + treeRect.height;
+
+      // Start the idle animation after reveal.
+      const idleProgress = easeOut(
+        clamp((progress - 0.92) / 0.08),
+      );
+
+      const idleTime = Math.max(0, time - 7.2);
+
+      // Swing left and right.
+      const swing =
+        Math.sin(idleTime * TREE_SWING_SPEED) *
+        TREE_SWING_ANGLE *
+        idleProgress;
+
+      // Gentle zoom in and out.
+      const zoom =
+        1 +
+        Math.sin(idleTime * TREE_SWING_SPEED * 2 + 0.5) *
+          TREE_ZOOM_AMOUNT *
+          idleProgress;
+
+      // Floating movement.
+      const floatY =
+        Math.sin(idleTime * TREE_SWING_SPEED + 1) *
+        TREE_FLOAT_AMOUNT *
+        idleProgress;
+
+      // Bottom-up reveal.
       const visibleHeight = treeRect.height * progress;
+
       const revealTop =
-        treeRect.y + treeRect.height - visibleHeight;
+        bottomY - visibleHeight;
 
       ctx.save();
 
+      // Transform around the tree base.
+      ctx.translate(centerX, bottomY + floatY);
+      ctx.rotate(swing);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-centerX, -bottomY);
+
+      // Reveal clipping.
       ctx.beginPath();
+
       ctx.rect(
-        treeRect.x - 2,
+        treeRect.x - treeRect.width,
         revealTop,
-        treeRect.width + 4,
+        treeRect.width * 3,
         visibleHeight + 2,
       );
+
       ctx.clip();
 
-      // Subtle aura behind the tree.
+      // Pulsating magical aura.
+      const glowPulse =
+        0.65 + Math.sin(idleTime * 1.5) * 0.12;
+
       drawGlow(
-        width / 2,
+        centerX,
         treeRect.y + treeRect.height * 0.5,
         treeRect.width * 0.8,
         "rgba(29, 210, 143, 0.24)",
-        0.75,
+        glowPulse,
       );
 
+      // Main tree image.
       ctx.drawImage(
         treeImage,
         treeRect.x,
@@ -405,13 +472,11 @@ export default function ChristmasTree() {
 
       ctx.restore();
 
-      // A magical light travels along the reveal edge.
+      // Reveal edge.
       if (progress < 1) {
-        const edgeY = revealTop;
-
         drawGlow(
           width / 2,
-          edgeY,
+          revealTop,
           treeRect.width * 0.65,
           "rgba(255, 220, 126, 0.8)",
           0.65,
@@ -420,22 +485,38 @@ export default function ChristmasTree() {
         ctx.save();
 
         ctx.beginPath();
+
         ctx.moveTo(
           treeRect.x + treeRect.width * 0.12,
-          edgeY,
+          revealTop,
         );
+
         ctx.lineTo(
           treeRect.x + treeRect.width * 0.88,
-          edgeY,
+          revealTop,
         );
 
         ctx.strokeStyle = "rgba(255, 235, 166, 0.8)";
         ctx.lineWidth = 2;
         ctx.shadowColor = "#ffda75";
         ctx.shadowBlur = 18;
-        ctx.stroke();
 
+        ctx.stroke();
         ctx.restore();
+      }
+
+      // Additional soft golden aura after reveal.
+      if (progress >= 1) {
+        const auraPulse =
+          0.5 + Math.sin(idleTime * 1.8) * 0.12;
+
+        drawGlow(
+          centerX,
+          treeRect.y + treeRect.height * 0.55,
+          treeRect.width * 0.65,
+          "rgba(255, 190, 80, 0.16)",
+          auraPulse,
+        );
       }
     };
 
@@ -483,9 +564,16 @@ export default function ChristmasTree() {
         ctx.shadowBlur = 12;
 
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fill();
 
+        ctx.arc(
+          p.x,
+          p.y,
+          p.size,
+          0,
+          Math.PI * 2,
+        );
+
+        ctx.fill();
         ctx.restore();
       }
     };
@@ -496,6 +584,7 @@ export default function ChristmasTree() {
 
     const animate = (now: number) => {
       const dt = Math.min((now - lastTime) / 1000, 0.04);
+
       lastTime = now;
 
       const time = (now - startTime) / 1000;
@@ -505,34 +594,41 @@ export default function ChristmasTree() {
       drawSnow(dt);
 
       if (imageReady) {
-        // Tree reveal starts after a short pause.
         const reveal = reduceMotion
           ? 1
           : clamp((time - 1.2) / 6);
 
-        // Particles gather while the image is revealed.
         const formation = reduceMotion
           ? 1
           : clamp((time - 0.5) / 6.5);
 
         drawParticles(time, formation);
-        drawTreeReveal(reveal);
 
-        // Star glow after the tree has appeared.
-        const starProgress = clamp((time - 6.5) / 1.5);
+        drawTreeReveal(reveal, time);
+
+        // Star glow.
+        const starProgress = reduceMotion
+          ? 1
+          : clamp((time - 6.5) / 1.5);
+
+        const starPulse =
+          0.65 + Math.sin(time * 2.5) * 0.12;
 
         drawGlow(
           starX,
           starY,
           75,
           "#ffd66b",
-          starProgress * (0.65 + Math.sin(time * 2.5) * 0.12),
+          starProgress * starPulse,
         );
       }
 
       drawBurst(dt);
 
-      burstCooldown = Math.max(0, burstCooldown - dt);
+      burstCooldown = Math.max(
+        0,
+        burstCooldown - dt,
+      );
 
       animationId = requestAnimationFrame(animate);
     };
@@ -585,7 +681,8 @@ export default function ChristmasTree() {
 
     const handleImageError = () => {
       console.error(
-        "Không thể tải /assets/christmas-tree.png. Hãy kiểm tra vị trí asset.",
+        "Không thể tải /assets/christmas-tree.png. " +
+          "Hãy kiểm tra public/assets/christmas-tree.png",
       );
     };
 
@@ -620,12 +717,22 @@ export default function ChristmasTree() {
 
       treeImage.removeEventListener("load", handleImageLoad);
       treeImage.removeEventListener("error", handleImageError);
+
+      treeImage.src = "";
     };
   }, [replayKey]);
+
+  // ------------------------------------------
+  // Replay
+  // ------------------------------------------
 
   const replay = () => {
     setReplayKey((key) => key + 1);
   };
+
+  // ------------------------------------------
+  // Render
+  // ------------------------------------------
 
   return (
     <main className="magic-scene">
@@ -636,11 +743,10 @@ export default function ChristmasTree() {
       />
 
       <div className="magic-greeting" key={replayKey}>
-
         <h1>Merry Christmas</h1>
 
         <p>
-          May your days be filled with warmth and wonder
+          Merry Christmas, love. Thank you for turning ordinary days into warmth and making everywhere feel like home
         </p>
       </div>
 

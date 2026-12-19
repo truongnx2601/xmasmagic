@@ -10,7 +10,7 @@ export default function ChristmasMusic() {
     const audio = audioRef.current;
     if (!audio) return;
 
-    audio.volume = 0.35;
+    audio.volume = 1;
 
     audio.play()
       .then(() => {
